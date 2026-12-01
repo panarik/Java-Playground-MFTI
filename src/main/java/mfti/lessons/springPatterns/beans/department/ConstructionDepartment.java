@@ -1,6 +1,8 @@
 package mfti.lessons.springPatterns.beans.department;
 
 import mfti.lessons.springPatterns.beans.notification.Notifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.annotation.Order;
 import org.springframework.stereotype.Component;
 
@@ -12,10 +14,17 @@ import org.springframework.stereotype.Component;
 @Order(2)
 public class ConstructionDepartment implements Department {
 
+    private static final Logger log = LoggerFactory.getLogger(ConstructionDepartment.class);
+
     private final Notifier notifier;
 
     public ConstructionDepartment(Notifier notifier) {
         this.notifier = notifier;
+        log.info(
+                "контейнер создал ConstructionDepartment и положил в него {}, объект {}",
+                notifier.getClass().getSimpleName(),
+                System.identityHashCode(notifier)
+        );
     }
 
     @Override

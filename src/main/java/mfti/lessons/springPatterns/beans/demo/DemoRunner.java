@@ -33,8 +33,9 @@ public class DemoRunner implements CommandLineRunner {
 
     @Override
     public void run(String... args) throws Exception {
-        log.info("--- заказ через внедрённый Notifier ---");
-        orders.place("книга");
+        log.info("--- заказ через сервисный слой: контроллер бы вызвал то же самое ---");
+        String reply = orders.place("книга");
+        log.info("ответ сервиса: {}", reply);
 
         log.info("--- один бин SharedCounter, объект {} ---", id(counter));
         runWave("без синхронизации", counter::addUnsafe);

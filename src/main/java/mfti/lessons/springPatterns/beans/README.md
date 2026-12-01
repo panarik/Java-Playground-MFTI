@@ -2,7 +2,7 @@
 
 Как устроен пример. Запуск, компиляция и запросы лежат в корневом `README.md`, раздел «Семинар по спрингу».
 
-Контейнер Spring собирает бины: сервис зависит от интерфейса `Notifier`, счётчик один на все потоки. Тот же контейнер принимает `POST /order` и раскладывает тело по бинам отделов. Голый сервер в пакете `mfti.lessons.springPatterns.plain` принимает те же тела, но оба отдела сидят в одном методе.
+Контейнер Spring собирает бины: контроллер зависит от сервиса, сервис — от интерфейса `Department`, отделы — от интерфейса `Notifier`, счётчик один на все потоки. Тот же контейнер принимает `POST /order` и раскладывает тело по бинам отделов. Голый сервер в пакете `mfti.lessons.springPatterns.plain` принимает те же тела, но оба отдела сидят в одном методе.
 
 ---
 
@@ -15,9 +15,9 @@
 | Класс | Пакет | Зачем |
 |---|---|---|
 | `EmailNotifier` | `notification` | отправляет уведомление |
-| `OrderService` | `service` | оформляет заказ и просит `Notifier` отправить сообщение |
-| `BookDepartment`, `ConstructionDepartment` | `department` | решают, их ли текст запроса, и возвращают свою строку ответа |
-| `OrderController` | `controller` | принимает `POST /order` и обходит бины `Department` |
+| `OrderService` | `service` | бизнес-операция: раскладывает текст заказа по бинам отделов |
+| `BookDepartment`, `ConstructionDepartment` | `department` | решают, их ли текст запроса, шлют письмо через `Notifier` и возвращают свою строку ответа |
+| `OrderController` | `controller` | принимает `POST /order` и вызывает `OrderService` |
 | `SharedCounter` | `demo` | общий счётчик для нескольких потоков |
 | `DemoRunner` | `demo` | сценарий, который контейнер запускает после создания остальных бинов |
 
@@ -33,10 +33,11 @@ SpringApplication.run(BeansApplication.class, args);
 
 1. Находит классы с `@Component`, `@Service` и `@RestController` в пакете `mfti.lessons.springPatterns.beans` и во вложенных: `controller`, `service`, `notification`, `department`, `demo`.
 2. Создаёт `EmailNotifier`: его конструктор пустой, ждать некого.
-3. Создаёт `OrderService`, `BookDepartment` и `ConstructionDepartment` и кладёт в их конструкторы уже готовый `EmailNotifier`. В логе совпадают числа объектов: все трое получили тот самый экземпляр.
-4. Создаёт `OrderController` и передаёт ему список всех бинов типа `Department`.
-5. Создаёт `SharedCounter` и `DemoRunner`.
-6. Поднимает HTTP-сервер и сам вызывает `DemoRunner.run`.
+3. Создаёт `BookDepartment` и `ConstructionDepartment` и кладёт в их конструкторы уже готовый `EmailNotifier`. В логе совпадают числа объектов: оба отдела получили тот самый экземпляр.
+4. Создаёт `OrderService` и передаёт ему список всех бинов типа `Department`.
+5. Создаёт `OrderController` и передаёт ему готовый `OrderService`.
+6. Создаёт `SharedCounter` и `DemoRunner`.
+7. Поднимает HTTP-сервер и сам вызывает `DemoRunner.run`.
 
 Порядок пунктов контейнер выбирает сам. Зависимость он соблюдает всегда: класс появится после тех бинов, которые написаны в его конструкторе.
 
@@ -66,37 +67,40 @@ SpringApplication.run(BeansApplication.class, args);
 
 Зависимость — это кто про кого знает в коде.
 
-Сервис мог бы создать почту сам:
+Отдел мог бы создать почту сам:
 
 ```java
-public class OrderService {
+public class BookDepartment implements Department {
     private final Notifier notifier = new EmailNotifier();
 
-    public void place(String item) {
-        notifier.send("заказ оформлен: " + item);
+    public String place(String body) {
+        notifier.send("книжный отдел: " + body);
+        return "принят в книжный: " + body;
     }
 }
 ```
 
-Тогда `OrderService` знает конкретный класс. Удаление `EmailNotifier.java` ломает компиляцию сервиса. Замена письма на SMS — это правка сервиса.
+Тогда `BookDepartment` знает конкретный класс. Удаление `EmailNotifier.java` ломает компиляцию отдела. Замена письма на SMS — это правка отдела.
 
 В проекте стрелка развёрнута к интерфейсу:
 
 ```text
-OrderService  ──зависит от──▶  Notifier  ◀──реализует──  EmailNotifier
+BookDepartment  ──зависит от──▶  Notifier  ◀──реализует──  EmailNotifier
 ```
 
-Верхний уровень зависит от `Notifier`. Нижний уровень тоже зависит от `Notifier`, потому что реализует его. Конкретную пару знает контейнер: он один создаёт `EmailNotifier` и передаёт его в конструктор `OrderService`.
+Верхний уровень зависит от `Notifier`. Нижний уровень тоже зависит от `Notifier`, потому что реализует его. Конкретную пару знает контейнер: он один создаёт `EmailNotifier` и передаёт его в конструктор отдела.
 
-Проверка на исходнике: в `OrderService.java` есть поле типа `Notifier` и нет импорта `EmailNotifier`. Сервис компилируется без файла реализации.
+Проверка на исходнике: в `BookDepartment.java` есть поле типа `Notifier` и нет импорта `EmailNotifier`. Отдел компилируется без файла реализации.
 
-Та же стрелка у отделов. `OrderController` зависит от `Department` и получает `List<Department>`. Слов «книга» и «бульдозер» в контроллере нет. Их проверяют методы `matches` у бинов `BookDepartment` и `ConstructionDepartment`. Контроллер передаёт им текст тела запроса и складывает возвращённые строки. Никто не перезаписывает чужую.
+Та же стрелка этажом выше. `OrderService` зависит от `Department` и получает `List<Department>`. Слов «книга» и «бульдозер» в сервисе нет. Их проверяют методы `matches` у бинов `BookDepartment` и `ConstructionDepartment`. Сервис передаёт им текст заказа и складывает возвращённые строки. Никто не перезаписывает чужую.
+
+Ещё этажом выше `OrderController` зависит от `OrderService` и весь его метод — это передача текста в сервис и возврат ответа. Так вырастает лестница слоёв: контроллер → сервис → отделы → нотификация, и на каждой ступени класс знает только про интерфейс или сервис ниже себя.
 
 Рядом стоят три разных термина. В этом проекте они видны по отдельности.
 
 - Инверсия управления. `main` не вызывает `DemoRunner.run`. После сборки бинов контейнер вызывает `run` сам.
-- Внедрение зависимости. `Notifier` приходит аргументом конструктора. Сервис его не создаёт через `new`.
-- Инверсия зависимостей. Сервис зависит от интерфейса `Notifier`, а реализация `EmailNotifier` зависит от того же интерфейса. Стрелка от сервиса к конкретному классу развёрнута.
+- Внедрение зависимости. `Notifier` приходит аргументом конструктора. Отдел его не создаёт через `new`.
+- Инверсия зависимостей. Отдел зависит от интерфейса `Notifier`, а реализация `EmailNotifier` зависит от того же интерфейса. Стрелка от отдела к конкретному классу развёрнута.
 
 Внедрение — способ передать объект. Инверсия зависимостей — от какого типа этот объект объявлен. Контейнер умеет внедрить и конкретный класс. Учебный смысл примера в том, что в конструктор объявлен интерфейс.
 
@@ -118,15 +122,17 @@ OrderService  ──зависит от──▶  Notifier  ◀──реали�
 
 Компилятор и контейнер проверяют разное.
 
-Компилятор смотрит типы. Конструктор `OrderService` принимает `Notifier`. Интерфейс на месте, значит файл сервиса законен. Есть ли у Spring живой объект этого типа, `javac` не знает.
+Компилятор смотрит типы. Конструктор `BookDepartment` принимает `Notifier`. Интерфейс на месте, значит файл отдела законен. Есть ли у Spring живой объект этого типа, `javac` не знает.
 
-Контейнер смотрит бины в момент старта. Он читает конструктор `OrderService`, видит параметр `Notifier` и ищет бин такого типа. Бин появляется только из класса с `@Component` или `@Service`.
+Контейнер смотрит бины в момент старта. Он читает конструктор отдела, видит параметр `Notifier` и ищет бин такого типа. Бин появляется только из класса с `@Component` или `@Service`.
 
 Если убрать `@Component` с `EmailNotifier` и оставить сам класс, сборка проходит. Старт падает до строки `Started BeansApplication`:
 
 ```text
-Parameter 0 of constructor in mfti.lessons.springPatterns.beans.service.OrderService required a bean of type 'mfti.lessons.springPatterns.beans.notification.Notifier' that could not be found.
+Parameter 0 of constructor in mfti.lessons.springPatterns.beans.department.BookDepartment required a bean of type 'mfti.lessons.springPatterns.beans.notification.Notifier' that could not be found.
 ```
+
+Вместо `BookDepartment` в тексте может оказаться `ConstructionDepartment`: контейнер сам выбирает, кого собирать первым, и падает на первом же отделе.
 
 `Parameter 0` — первый аргумент конструктора, это `Notifier`. Фраза `that could not be found` означает: подходящего бина в контейнере нет. Класс `EmailNotifier` в classpath есть, но без `@Component` контейнер не считает его бином.
 
@@ -138,12 +144,12 @@ Parameter 0 of constructor in mfti.lessons.springPatterns.beans.service.OrderSer
 
 ## Эксперимент 2. Две реализации того же интерфейса
 
-Инверсия зависимостей здесь видна с другой стороны. Сервису подходит любой `Notifier`. Контейнеру нужно выбрать один.
+Инверсия зависимостей здесь видна с другой стороны. Отделу подходит любой `Notifier`. Контейнеру нужно выбрать один.
 
-Если скопировать `EmailNotifier` в новый класс `SmsNotifier`, оставить на нём `@Component` и `implements Notifier`, сборка снова проходит: сервис по-прежнему видит только интерфейс. Старт падает с другим текстом:
+Если скопировать `EmailNotifier` в новый класс `SmsNotifier`, оставить на нём `@Component` и `implements Notifier`, сборка снова проходит: отделы по-прежнему видят только интерфейс. Старт падает с другим текстом:
 
 ```text
-Parameter 0 of constructor in mfti.lessons.springPatterns.beans.service.OrderService required a single bean, but 2 were found:
+Parameter 0 of constructor in mfti.lessons.springPatterns.beans.department.BookDepartment required a single bean, but 2 were found:
 	- emailNotifier
 	- smsNotifier
 ```

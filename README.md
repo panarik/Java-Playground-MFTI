@@ -23,7 +23,7 @@
 
 ### Сервер Spring Boot
 
-Пакет `mfti.lessons.springPatterns.beans` и вложенные `controller`, `service`, `notification`, `department`, `demo`. Контейнер создаёт бины и сам вызывает код. `OrderService` принимает в конструкторе интерфейс `Notifier`, конкретный `EmailNotifier` не импортирует. Книжный и строительный отделы — отдельные бины `BookDepartment` и `ConstructionDepartment`. Контроллер слов «книга» и «бульдозер» не содержит: он обходит список бинов `Department`. На том же старте `SharedCounter` показывает, что singleton-бин один на все потоки.
+Пакет `mfti.lessons.springPatterns.beans` и вложенные `controller`, `service`, `notification`, `department`, `demo`. Контейнер создаёт бины и сам вызывает код. Слои идут лесенкой: `OrderController` принимает HTTP и вызывает `OrderService`, сервис принимает в конструкторе список бинов `Department` и раскладывает заказ по отделам, отделы принимают интерфейс `Notifier` и конкретный `EmailNotifier` не импортируют. Слов «книга» и «бульдозер» нет ни в контроллере, ни в сервисе: их проверяют сами отделы. На том же старте `SharedCounter` показывает, что singleton-бин один на все потоки.
 
 Команды запускать из корня репозитория. В приглашении оболочки должно быть `Java-Playground-MFTI`, не `beans`. Папка `beans` — это пакет с классами, в ней нет `pom.xml`. Если терминал открыт там, Spring не стартует с ошибкой `No plugin found for prefix 'spring-boot'`. Это не отсутствие бина. Сначала выйти в корень:
 
@@ -31,7 +31,7 @@
 cd "$(git rev-parse --show-toplevel)"
 ```
 
-Компиляция. Spring при этом не стартует и бины не проверяет. Успех выглядит как `BUILD SUCCESS` в конце лога. Если снять `@Component` с `EmailNotifier`, эта команда всё равно заканчивается `BUILD SUCCESS`: `OrderService` ссылается на интерфейс `Notifier`, а не на класс письма.
+Компиляция. Spring при этом не стартует и бины не проверяет. Успех выглядит как `BUILD SUCCESS` в конце лога. Если снять `@Component` с `EmailNotifier`, эта команда всё равно заканчивается `BUILD SUCCESS`: отделы ссылаются на интерфейс `Notifier`, а не на класс письма.
 
 ```bash
 mvn -DskipTests compile
@@ -43,7 +43,7 @@ mvn -DskipTests compile
 mvn spring-boot:run
 ```
 
-Класс с `main`: `mfti.lessons.springPatterns.beans.BeansApplication`. Порт 8081. Дождаться `Started BeansApplication`. До этой строки в логе пройдёт сценарий бинов: одинаковый номер объекта у `EmailNotifier` и у аргумента `OrderService`, восемь потоков с одним `SharedCounter@...`, без синхронизации меньше 160, с синхронизацией ровно 160.
+Класс с `main`: `mfti.lessons.springPatterns.beans.BeansApplication`. Порт 8081. Дождаться `Started BeansApplication`. До этой строки в логе пройдёт сценарий бинов: одинаковый номер объекта у `EmailNotifier` и у аргумента конструктора отделов, восемь потоков с одним `SharedCounter@...`, без синхронизации меньше 160, с синхронизацией ровно 160.
 
 #### Запрос книги
 
