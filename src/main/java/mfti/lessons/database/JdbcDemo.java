@@ -33,13 +33,13 @@ public class JdbcDemo {
 
             //createTable(connection);
 
-            insert(connection);                       // простой запрос
+            //insert(connection);                       // простой запрос
             //prepareStatementInsert(connection, "Masha", 40); // предкомпилированный запрос
-//            delete(connection);
-//            update(connection);
-//            massCommitIntoDB(connection);             // 1000 вставок с коммитом на каждую
+            //delete(connection);
+            //update(connection);
+            //massCommitIntoDB(connection);             // 1000 вставок с коммитом на каждую
             //massAutoCommitIntoDB(connection);           // 1000 вставок одной транзакцией
-            //cleanTable(connection);                     // очистить таблицу после всех экспериментов
+            cleanTable(connection);                     // очистить таблицу после всех экспериментов
 
             read(connection);
 
@@ -57,6 +57,20 @@ public class JdbcDemo {
     private static void insert(Connection connection) throws SQLException {
         try (Statement statement = connection.createStatement()) {
             statement.executeUpdate("insert into students (name, score) values('Vasia', 80);");
+        }
+    }
+
+    /**
+     * Вставка через конкатенацию строк. Выглядит удобно, но это дыра:
+     * если name придёт от пользователя, внутрь можно подсунуть свой SQL.
+     * Как именно ломается такой запрос, показываем в TransactionDemo
+     * (метод sqlInjectionDemo). Здесь просто помним: так делать нельзя,
+     * параметры подставляем через PreparedStatement (см. prepareStatementInsert).
+     */
+    @SuppressWarnings("unused")
+    private static void insertExample(Connection connection, String name, int score) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            statement.executeUpdate("insert into students (name, score) values('" + name + "', " + score + ");");
         }
     }
 
