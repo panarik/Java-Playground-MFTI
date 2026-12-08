@@ -4,6 +4,7 @@ import com.zaxxer.hikari.HikariConfig;
 import com.zaxxer.hikari.HikariDataSource;
 
 import java.sql.Connection;
+import java.sql.DriverManager;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -12,50 +13,64 @@ import java.sql.Statement;
 /**
  * Семинар, часть 4: пул соединений (как в продакшене).
  *
- * Открытие соединения с базой это дорогая операция: TCP, авторизация,
- * выделение памяти на стороне сервера. Если на каждый запрос открывать
- * новое соединение через DriverManager.getConnection(), сервис упрётся
- * в это задолго до реальной нагрузки.
+ * Открытие соединения с базой это дорогая операция: TCP-хендшейк, авторизация,
+ * выделение сессии на стороне сервера. У нас база это локальный файл SQLite,
+ * где подключение почти бесплатное, поэтому реальную цену подключения
+ * имитируем через sleep: CONNECT_COST_MS миллисекунд на каждое открытие
+ * соединения. На сетевом PostgreSQL 30-50 ms на новое соединение это норма.
  *
- * В продакшене соединения создают заранее и переиспользуют. Это и есть пул.
- * Стандарт де-факто в Java — HikariCP (он же внутри Spring Boot по умолчанию).
+ * Пул (HikariCP, стандарт де-факто, он же внутри Spring Boot) открывает
+ * соединения один раз при старте и дальше переиспользует: getConnection()
+ * просто берёт готовое из пула.
  *
  * Важно: connection.close() у соединения из пула НЕ закрывает его,
- * а возвращает обратно в пул. Поэтому try-with-resources остаётся обязательным.
+ * а возвращает обратно. Поэтому try-with-resources остаётся обязательным:
+ * забыл close -> соединение "утекло", пул скоро опустеет.
  */
 public class ConnectionPoolDemo {
 
     private static final String URL = "jdbc:sqlite:src/main/resources/lesson.db";
+    private static final int CONNECT_COST_MS = 50; // имитация цены подключения к сетевой СУБД
+    private static final int REQUESTS = 20;
 
     public static void main(String[] args) throws SQLException {
+        createTable();
+
         HikariConfig config = new HikariConfig();
         config.setJdbcUrl(URL);
         config.setMaximumPoolSize(4); // одновременно не больше 4 соединений
         config.setPoolName("seminar-pool");
 
+        // Пул открывает соединения один раз, при старте приложения.
+        // Платим цену подключения всего один раз на всё время жизни сервиса.
+        System.out.println("Старт пула: открываем соединения заранее (платим "
+                + CONNECT_COST_MS + " ms один раз)...");
+        sleep(CONNECT_COST_MS);
+
         try (HikariDataSource dataSource = new HikariDataSource(config)) {
-            createTable(dataSource);
-
             long start = System.currentTimeMillis();
-            for (int i = 0; i < 10; i++) {
-                insertAndRead(dataSource, "Pooled#" + i, i);
+            for (int i = 0; i < REQUESTS; i++) {
+                insertViaPool(dataSource, "Pooled#" + i, i);
             }
-            System.out.println("10 запросов через пул: " + (System.currentTimeMillis() - start) + " ms");
+            long pooled = System.currentTimeMillis() - start;
 
-            // для сравнения: то же самое без пула, новое соединение на каждый запрос
             start = System.currentTimeMillis();
-            for (int i = 0; i < 10; i++) {
-                insertAndReadWithoutPool("Plain#" + i, i);
+            for (int i = 0; i < REQUESTS; i++) {
+                insertWithoutPool("Plain#" + i, i);
             }
-            System.out.println("10 запросов без пула:  " + (System.currentTimeMillis() - start) + " ms");
+            long plain = System.currentTimeMillis() - start;
 
-            System.out.println("\nСоединений в пуле: занято " + dataSource.getHikariPoolMXBean().getActiveConnections()
+            System.out.printf("%d запросов через пул: %d ms%n", REQUESTS, pooled);
+            System.out.printf("%d запросов без пула:  %d ms (каждый раз новое подключение: TCP + авторизация)%n", REQUESTS, plain);
+
+            System.out.println("Соединений в пуле: занято " + dataSource.getHikariPoolMXBean().getActiveConnections()
                     + ", свободно " + dataSource.getHikariPoolMXBean().getIdleConnections()
                     + ", всего " + dataSource.getHikariPoolMXBean().getTotalConnections());
         }
     }
 
-    private static void insertAndRead(HikariDataSource dataSource, String name, int score) {
+    private static void insertViaPool(HikariDataSource dataSource, String name, int score) {
+        // готовое соединение из пула: цену подключения уже заплатили при старте.
         // close() вернёт соединение в пул, а не закроет его
         try (Connection connection = dataSource.getConnection();
              PreparedStatement ps = connection.prepareStatement("insert into students (name, score) values (?, ?)")) {
@@ -67,8 +82,9 @@ public class ConnectionPoolDemo {
         }
     }
 
-    private static void insertAndReadWithoutPool(String name, int score) {
-        try (Connection connection = java.sql.DriverManager.getConnection(URL);
+    private static void insertWithoutPool(String name, int score) {
+        // каждый запрос открывает НОВОЕ соединение и платит полную цену подключения
+        try (Connection connection = openExpensiveConnection();
              PreparedStatement ps = connection.prepareStatement("insert into students (name, score) values (?, ?)")) {
             ps.setString(1, name);
             ps.setInt(2, score);
@@ -78,8 +94,26 @@ public class ConnectionPoolDemo {
         }
     }
 
-    private static void createTable(HikariDataSource dataSource) throws SQLException {
-        try (Connection connection = dataSource.getConnection();
+    /**
+     * Открытие соединения к сетевой СУБД: DNS, TCP-хендшейк, TLS,
+     * авторизация, создание сессии на сервере. SQLite это локальный файл,
+     * поэтому реальную цену имитируем sleep'ом.
+     */
+    private static Connection openExpensiveConnection() throws SQLException {
+        sleep(CONNECT_COST_MS);
+        return DriverManager.getConnection(URL);
+    }
+
+    private static void sleep(long ms) {
+        try {
+            Thread.sleep(ms);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+    }
+
+    private static void createTable() throws SQLException {
+        try (Connection connection = DriverManager.getConnection(URL);
              Statement statement = connection.createStatement()) {
             statement.execute("create table if not exists students (id integer primary key autoincrement, name text, score integer);");
         }

@@ -7,10 +7,13 @@
 
 - Bytebase: http://localhost:8080 (контейнер `bytebase`)
 - PostgreSQL: localhost:5432, база `students_db`, логин `admin`, пароль `password` (контейнер `demo-postgres`)
-- Внешний адрес для вебхуков GitHub: **https://468e68f16d8881.app.lhr.life**
+- Внешний адрес для вебхуков GitHub: **https://99b6669c43436b.app.lhr.life**
   (туннель localhost.run, живёт, пока запущен процесс ssh)
 
-Важно: адрес туннеля временный. Если туннель перезапустить, адрес изменится
+Важно: адрес туннеля временный. localhost.run периодически меняет домен
+прямо на живом соединении (уже случилось один раз), а при перезапуске туннеля
+адрес меняется всегда. Поэтому всё демо лучше провести за один заход, не закрывая
+ноутбук. Если адрес сменился, новый виден в логе туннеля или в выводе ssh,
 и его нужно обновить в трёх местах: EXTERNAL_URL в compose, GitHub OAuth App,
 Git Provider в Bytebase. Команда перезапуска туннеля:
 
@@ -32,8 +35,8 @@ EXTERNAL_URL=https://НОВЫЙ-АДРЕС docker compose up -d bytebase
 https://github.com/settings/developers -> OAuth Apps -> New OAuth App:
 
 - Application name: `Bytebase seminar demo`
-- Homepage URL: `https://468e68f16d8881.app.lhr.life`
-- Authorization callback URL: `https://468e68f16d8881.app.lhr.life`
+- Homepage URL: `https://99b6669c43436b.app.lhr.life`
+- Authorization callback URL: `https://99b6669c43436b.app.lhr.life`
 
 Скопировать Client ID и сгенерировать Client Secret.
 

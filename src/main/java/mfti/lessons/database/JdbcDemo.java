@@ -31,14 +31,15 @@ public class JdbcDemo {
         // try-with-resources: connection закроется сам, даже если упадём с ошибкой
         try (Connection connection = DriverManager.getConnection(URL)) {
 
-            createTable(connection);
+            //createTable(connection);
 
-//            insert(connection);                       // простой запрос
-//            prepareStatementInsert(connection, "Masha", 40); // предкомпилированный запрос
+            insert(connection);                       // простой запрос
+            //prepareStatementInsert(connection, "Masha", 40); // предкомпилированный запрос
 //            delete(connection);
 //            update(connection);
 //            massCommitIntoDB(connection);             // 1000 вставок с коммитом на каждую
-            massAutoCommitIntoDB(connection);           // 1000 вставок одной транзакцией
+            //massAutoCommitIntoDB(connection);           // 1000 вставок одной транзакцией
+            //cleanTable(connection);                     // очистить таблицу после всех экспериментов
 
             read(connection);
 
@@ -93,6 +94,19 @@ public class JdbcDemo {
     private static void dropTable(Connection connection) throws SQLException {
         try (Statement statement = connection.createStatement()) {
             statement.execute("drop table if exists students;");
+        }
+    }
+
+    /**
+     * Удаляет все строки, таблица остаётся.
+     * В SQLite нет TRUNCATE, поэтому просто DELETE без WHERE.
+     * Заодно сбрасываем счётчик autoincrement, чтобы id снова начинался с 1.
+     */
+    private static void cleanTable(Connection connection) throws SQLException {
+        try (Statement statement = connection.createStatement()) {
+            int deleted = statement.executeUpdate("delete from students;");
+            statement.execute("delete from sqlite_sequence where name = 'students';");
+            System.out.println("Таблица очищена, удалено строк: " + deleted);
         }
     }
 
