@@ -25,6 +25,20 @@
             <artifactId>spring-boot-starter-web</artifactId>
             <version>3.5.16</version>
         </dependency>
+
+        <!-- Семинар по базам данных -->
+        <!-- Реализация JDBC-интерфейсов для SQLite (драйвер). -->
+        <dependency>
+            <groupId>org.xerial</groupId>
+            <artifactId>sqlite-jdbc</artifactId>
+            <version>3.49.1.0</version>
+        </dependency>
+        <!-- Пул соединений, стандарт в продакшене. -->
+        <dependency>
+            <groupId>com.zaxxer</groupId>
+            <artifactId>HikariCP</artifactId>
+            <version>6.2.1</version>
+        </dependency>
     </dependencies>
 
     <build>

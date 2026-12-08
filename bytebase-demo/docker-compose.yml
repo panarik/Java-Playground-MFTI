@@ -1,0 +1,21 @@
+services:
+  bytebase:
+    image: bytebase/bytebase:3.25.0
+    container_name: bytebase
+    restart: unless-stopped
+    volumes:
+      - ~/.bytebase/data:/var/opt/bytebase
+    ports:
+      - "8080:8080"
+    # EXTERNAL_URL подставим после запуска туннеля (шаг 2 в README)
+    command: ["--data", "/var/opt/bytebase", "--port", "8080", "--external-url", "${EXTERNAL_URL:-http://localhost:8080}"]
+
+  demo-db:
+    image: postgres:16
+    container_name: demo-postgres
+    environment:
+      POSTGRES_USER: admin
+      POSTGRES_PASSWORD: password
+      POSTGRES_DB: students_db
+    ports:
+      - "5432:5432"
